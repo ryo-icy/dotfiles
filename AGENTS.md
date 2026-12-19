@@ -56,14 +56,16 @@
 
 - `mcp-grafana`（grafana/mcp-grafana）バイナリは `home/packages.nix` で Nix 管理する。nixpkgs収録パッケージのため、hister等と異なり `home/pkgs/` に個別derivationは不要。
 - Claude CodeへのMCP登録は`claude mcp add`のような対話的コマンドを使わず、Claude Codeの「プラグイン」機能で宣言的に行う。`home/claude.nix`がローカルマーケットプレイス（`~/.claude/grafana-mcp-marketplace/`、`.claude-plugin/marketplace.json` + `grafana-mcp/.claude-plugin/plugin.json` + `grafana-mcp/.mcp.json`）をNixでビルドし、`config/claude/settings.json`の`extraKnownMarketplaces`/`enabledPlugins`で有効化する。histerのような「エージェント実行時状態ファイルに書き込むためNix管理対象外」という方針とは異なる、Claude Code固有の例外。
-- GrafanaのURL・サービスアカウントトークンは生成される`.mcp.json`（Nixストアに置かれ world-readable）に直書きせず、`${GRAFANA_URL}` / `${GRAFANA_SERVICE_ACCOUNT_TOKEN}`という変数名の参照だけを書く。Claude Codeが起動時にプロセス環境変数から展開するため、実体は1Password（アイテム名: `Grafana Viewer Access`）で一元管理し、Claude Code起動前にシェルセッションへexportする（コマンドは「変更時の実務メモ」参照）。mcp-grafanaはstdioモードでのブラウザSSO/OAuthログインに対応していないため、この静的トークン方式が唯一の選択肢。
+- GrafanaのURL・サービスアカウントトークンは生成される`.mcp.json`（Nixストアに置かれ world-readable）に書かない。`.mcp.json`の`command`を`home/claude.nix`の`mkOpSecretWrapper`で作るラッパーにし、MCPサーバー起動時にラッパーが1Password（アイテム名: `Grafana Viewer Access`）から取得して環境変数に入れ、本体をexecする。以前は`${VAR}`参照＋シェルでのexport方式だったが、Claude Codeデスクトップアプリから WSL 環境を開くと対話シェルを経由しないためexportできず、廃止した。mcp-grafanaはstdioモードでのブラウザSSO/OAuthログインに対応していないため、静的トークン方式しか選べない。
+- WSL2のラッパーはLinux版`op`ではなくWindows側の`op.exe`を使う。Linux版はWindowsの1Passwordアプリと連携できず毎回`op signin`が要るが、`op.exe`ならアプリ連携（Windows Hello）で認証できる。前提としてWindowsに1Password CLIを導入し（`winget install AgileBits.1Password.CLI`）、1Passwordアプリの設定で「1Password CLI と連携」を有効にしておく。MCP起動のたびに認証ダイアログが出うる。Kubuntuでは Nix 管理の`op`をそのまま使う。
+- 対象の環境変数が両方とも既に設定されていれば、ラッパーは1Passwordを参照せずその値を使う（手動での上書き用）。
 - Antigravity CLI・Codex等の他エージェント（ArgoCD MCP含む）への登録は同様のプラグイン機構を持たない場合が多く、hister同様に各エージェントの実行時状態ファイルへ手動登録する（Nix管理対象外）。
 
 ### ArgoCD MCP
 
 - ArgoCD MCP（argoproj-labs/mcp-for-argocd）はnixpkgs未収録のため、Nixでのビルドはせず、上流推奨の`npx -y argocd-mcp@latest stdio`で起動する（`npx`は`nodejs_24`に含まれる）。バージョンは固定しておらず、起動時にnpmから取得する。
 - 登録方式はGrafana MCPと同じ（`home/claude.nix`の`mkMcpMarketplace`が`~/.claude/argocd-mcp-marketplace/`を生成し、`config/claude/settings.json`で有効化）。
-- ArgoCDのURL・APIトークンも`.mcp.json`には`${ARGOCD_BASE_URL}` / `${ARGOCD_API_TOKEN}`の参照だけを書く。実体は1Password（アイテム名: `ArgoCD Access`、トークンは`password`フィールド）で管理し、Claude Code起動前に`argocd-env`関数（`home/shell.nix`）でexportする。
+- ArgoCDのURL・APIトークンもGrafanaと同じラッパー方式で、1Password（アイテム名: `ArgoCD Access`、トークンは`password`フィールド）から起動時に取得する。
 
 ### Agent Skills
 
@@ -146,15 +148,7 @@ bash scripts/export-ssh-keys.sh
 bash scripts/export-kubeconfig.sh
 ```
 
-Grafana MCPのURL・トークンをシェルに読み込む（Claude Code起動前にセッションごとに`grafana-env`関数を実行。定義は`home/shell.nix`。1Password CLI連携が有効なら`op signin`は不要）:
-
-```bash
-grafana-env
-```
-
-トークンのフィールドラベルは`credential`ではなく`password`。`--fields`だけだとCONCEALEDフィールドは値の代わりに`[use '... --reveal' to reveal]`という文字列を返すため、`--reveal`を付けないと`GRAFANA_SERVICE_ACCOUNT_TOKEN`にその文字列が入り、Grafana側で401 Invalid API keyになる（`grafana-env`関数はこれを踏まえて実装済み）。
-
-ArgoCD MCPのURL・トークンも同様に、Claude Code起動前に`argocd-env`を実行する（1Passwordアイテム名: `ArgoCD Access`）。
+Grafana/ArgoCD MCPのトークンはラッパーが`op item get <アイテム> --format json --reveal`で取得し、`password`ラベルのフィールドを使う（ラベルは`credential`ではない）。`--fields`で値を取る場合、`--reveal`を付けないとCONCEALEDフィールドが`[use '... --reveal' to reveal]`という文字列で返り、Grafana側で401 Invalid API keyになる。MCPが接続できないときは、`~/.claude/grafana-mcp-marketplace/grafana-mcp/.mcp.json`の`command`をターミナルから直接実行するとラッパーのエラーを確認できる。
 
 新規端末への Nix trusted-users / cachix 初期設定（bootstrap を実行しない既存環境向け）:
 
