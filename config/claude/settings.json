@@ -9,10 +9,17 @@
         "source": "directory",
         "path": "/home/ryosh/.claude/grafana-mcp-marketplace"
       }
+    },
+    "argocd-mcp-marketplace": {
+      "source": {
+        "source": "directory",
+        "path": "/home/ryosh/.claude/argocd-mcp-marketplace"
+      }
     }
   },
   "enabledPlugins": {
-    "grafana-mcp@grafana-mcp-marketplace": true
+    "grafana-mcp@grafana-mcp-marketplace": true,
+    "argocd-mcp@argocd-mcp-marketplace": true
   },
   "permissions": {
     "defaultMode": "auto",

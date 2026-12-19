@@ -55,9 +55,15 @@
 ### Grafana MCP
 
 - `mcp-grafana`（grafana/mcp-grafana）バイナリは `home/packages.nix` で Nix 管理する。nixpkgs収録パッケージのため、hister等と異なり `home/pkgs/` に個別derivationは不要。
-- Claude CodeへのMCP登録は`claude mcp add`のような対話的コマンドを使わず、Claude Codeの「プラグイン」機能で宣言的に行う。`home/claude.nix`がローカルマーケットプレイス（`~/.claude/grafana-mcp-marketplace/`、`.claude-plugin/marketplace.json` + `grafana-mcp/.claude-plugin/plugin.json` + `grafana-mcp/.mcp.json`）をNixでビルドし、`config/claude/settings.json`の`extraKnownMarketplaces`/`enabledPlugins`で有効化する。hister・ArgoCD等の「エージェント実行時状態ファイルに書き込むためNix管理対象外」という方針とは異なる、Claude Code固有の例外。
+- Claude CodeへのMCP登録は`claude mcp add`のような対話的コマンドを使わず、Claude Codeの「プラグイン」機能で宣言的に行う。`home/claude.nix`がローカルマーケットプレイス（`~/.claude/grafana-mcp-marketplace/`、`.claude-plugin/marketplace.json` + `grafana-mcp/.claude-plugin/plugin.json` + `grafana-mcp/.mcp.json`）をNixでビルドし、`config/claude/settings.json`の`extraKnownMarketplaces`/`enabledPlugins`で有効化する。histerのような「エージェント実行時状態ファイルに書き込むためNix管理対象外」という方針とは異なる、Claude Code固有の例外。
 - GrafanaのURL・サービスアカウントトークンは生成される`.mcp.json`（Nixストアに置かれ world-readable）に直書きせず、`${GRAFANA_URL}` / `${GRAFANA_SERVICE_ACCOUNT_TOKEN}`という変数名の参照だけを書く。Claude Codeが起動時にプロセス環境変数から展開するため、実体は1Password（アイテム名: `Grafana Viewer Access`）で一元管理し、Claude Code起動前にシェルセッションへexportする（コマンドは「変更時の実務メモ」参照）。mcp-grafanaはstdioモードでのブラウザSSO/OAuthログインに対応していないため、この静的トークン方式が唯一の選択肢。
-- Antigravity CLI・Codex等の他エージェントへの登録は同様のプラグイン機構を持たない場合が多く、hister同様に各エージェントの実行時状態ファイルへ手動登録する（Nix管理対象外）。
+- Antigravity CLI・Codex等の他エージェント（ArgoCD MCP含む）への登録は同様のプラグイン機構を持たない場合が多く、hister同様に各エージェントの実行時状態ファイルへ手動登録する（Nix管理対象外）。
+
+### ArgoCD MCP
+
+- ArgoCD MCP（argoproj-labs/mcp-for-argocd）はnixpkgs未収録のため、Nixでのビルドはせず、上流推奨の`npx -y argocd-mcp@latest stdio`で起動する（`npx`は`nodejs_24`に含まれる）。バージョンは固定しておらず、起動時にnpmから取得する。
+- 登録方式はGrafana MCPと同じ（`home/claude.nix`の`mkMcpMarketplace`が`~/.claude/argocd-mcp-marketplace/`を生成し、`config/claude/settings.json`で有効化）。
+- ArgoCDのURL・APIトークンも`.mcp.json`には`${ARGOCD_BASE_URL}` / `${ARGOCD_API_TOKEN}`の参照だけを書く。実体は1Password（アイテム名: `ArgoCD Access`、トークンは`password`フィールド）で管理し、Claude Code起動前に`argocd-env`関数（`home/shell.nix`）でexportする。
 
 ### Agent Skills
 
@@ -147,6 +153,8 @@ grafana-env
 ```
 
 トークンのフィールドラベルは`credential`ではなく`password`。`--fields`だけだとCONCEALEDフィールドは値の代わりに`[use '... --reveal' to reveal]`という文字列を返すため、`--reveal`を付けないと`GRAFANA_SERVICE_ACCOUNT_TOKEN`にその文字列が入り、Grafana側で401 Invalid API keyになる（`grafana-env`関数はこれを踏まえて実装済み）。
+
+ArgoCD MCPのURL・トークンも同様に、Claude Code起動前に`argocd-env`を実行する（1Passwordアイテム名: `ArgoCD Access`）。
 
 新規端末への Nix trusted-users / cachix 初期設定（bootstrap を実行しない既存環境向け）:
 
