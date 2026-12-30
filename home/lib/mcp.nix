@@ -33,8 +33,10 @@ let
           '' else ''
           op=op
           ''}
-          # op.exeの出力はCRLFになりうるため\rを除去する
-          if ! item_json=$("$op" item get "${item}" --format json --reveal | tr -d '\r'); then
+          # op.exeの出力はCRLFになりうるため\rを除去する。
+          # WSL2 interopはWindowsバイナリ起動時に親のstdinを吸い取るため、
+          # MCPクライアントが送信したinitializeリクエストを消費しないよう</dev/nullを付ける。
+          if ! item_json=$("$op" item get "${item}" --format json --reveal </dev/null | tr -d '\r'); then
             echo "${name}: 1Passwordアイテム「${item}」を取得できなかった" >&2
             exit 1
           fi

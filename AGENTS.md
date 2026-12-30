@@ -60,7 +60,7 @@
 - `mcp-grafana`（grafana/mcp-grafana）バイナリは `home/packages.nix` で Nix 管理する。nixpkgs収録パッケージのため、hister等と異なり `home/pkgs/` に個別derivationは不要。
 - Claude CodeとAntigravity（App / CLI共通）へのMCP登録は対話的コマンドやグローバル設定ファイルの直接管理を使わず、それぞれの「プラグイン」機能で宣言的に行う。Claude Code向けは`home/claude.nix`がローカルマーケットプレイス（`~/.claude/grafana-mcp-marketplace/`）をNixでビルドし`config/claude/settings.json`で有効化する。Antigravity向けは`home/antigravity.nix`が`~/.gemini/config/plugins/grafana-mcp/`（`plugin.json` + `mcp_config.json`）を配置し、自動検出させる。
 - GrafanaのURL・サービスアカウントトークンは生成される`.mcp.json` / `mcp_config.json`（Nixストアに置かれ world-readable）に書かない。`command`を`home/lib/mcp.nix`の`mkOpSecretWrapper`で作るラッパーにし、MCPサーバー起動時にラッパーが1Password（アイテム名: `Grafana Viewer Access`）から取得して環境変数に入れ、本体をexecする。以前は`${VAR}`参照＋シェルでのexport方式だったが、デスクトップアプリから WSL 環境を開くと対話シェルを経由しないためexportできず、廃止した。mcp-grafanaはstdioモードでのブラウザSSO/OAuthログインに対応していないため、静的トークン方式しか選べない。
-- WSL2のラッパーはLinux版`op`ではなくWindows側の`op.exe`を使う。Linux版はWindowsの1Passwordアプリと連携できず毎回`op signin`が要るが、`op.exe`ならアプリ連携（Windows Hello）で認証できる。前提としてWindowsに1Password CLIを導入し（`winget install AgileBits.1Password.CLI`）、1Passwordアプリの設定で「1Password CLI と連携」を有効にしておく。MCP起動のたびに認証ダイアログが出うる。Kubuntuでは Nix 管理の`op`をそのまま使う。
+- WSL2のラッパーはLinux版`op`ではなくWindows側の`op.exe`を使う。Linux版はWindowsの1Passwordアプリと連携できず毎回`op signin`が要るが、`op.exe`ならアプリ連携（Windows Hello）で認証できる。前提としてWindowsに1Password CLIを導入し（`winget install AgileBits.1Password.CLI`）、1Passwordアプリの設定で「1Password CLI と連携」を有効にしておく。MCP起動のたびに認証ダイアログが出うる。なおWSL2 interopはWindowsバイナリ起動時に親の`stdin`パイプを消費するため、`op`呼び出しに`</dev/null`を付けないとMCPクライアントが送信済みの`initialize`リクエストが消失してタイムアウトする。Kubuntuでは Nix 管理の`op`をそのまま使う。
 - 対象の環境変数が両方とも既に設定されていれば、ラッパーは1Passwordを参照せずその値を使う（手動での上書き用）。
 - Codex等の他エージェント（ArgoCD MCP含む）への登録は同様のプラグイン機構を持たない場合が多く、hister同様に各エージェントの実行時状態ファイルへ手動登録する（Nix管理対象外）。
 
