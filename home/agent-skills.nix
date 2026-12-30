@@ -8,17 +8,14 @@
     # すべてのスキルを有効化
     skills.enableAll = true;
 
-    # Claude / Gemini / Codex / GitHub Copilot 向けに配信
+    # Claude / Codex / Antigravity (App & CLI) / GitHub Copilot 向けに配信
     # upstream: https://github.com/Kyure-A/agent-skills-nix
     targets = {
-      # Codex 系: upstream には共通 `agents` と `codex` の両方がある
-      # 現行 Codex は ~/.agents/skills を使う系統もあるため両方有効化する
+      # ~/.agents/skills: 共通規格パス（Antigravity App / CLI・Codex が自動で参照する）
       agents.enable = true;
       codex.enable = true;
       claude.enable = true;
       copilot.enable = true;
-      gemini.enable = true; # agy cliが.gemini/skillsを見に行く
-      antigravity.enable = false; # 上記理由でfalse
     };
   };
 }
