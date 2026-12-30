@@ -1,6 +1,7 @@
-{ lib, pkgs, ... }:
+{ lib, pkgs, isWSL ? true, ... }:
 let
   jsonFormat = pkgs.formats.json { };
+  mcp = import ./lib/mcp.nix { inherit pkgs lib isWSL; };
 
   # Antigravity App / CLI 共通の PreToolUse 安全ガードフック。
   # App 側で権限プリセットを Auto / proceed-in-sandbox にしていても、
@@ -104,12 +105,67 @@ let
       ];
     };
   };
+
+  # Antigravity App / CLI 共通のグローバルプラグイン（~/.gemini/config/plugins/<name>/）として
+  # MCP サーバーを宣言的に登録する。
+  # ~/.gemini/config/mcp_config.json を専有しないため UI からの手動追加（hister 等）と競合せず、
+  # プラグイン単位で UI から個別に ON/OFF できる。
+  # 親ディレクトリ自体を symlink にすると Language Server の走査で見落とされうるため、
+  # plugin.json と mcp_config.json を個別配置して親を実ディレクトリにする。
+  mkMcpPluginFiles = { name, displayName, description, mcpServers }:
+    let
+      pluginJson = jsonFormat.generate "antigravity-${name}-plugin.json" {
+        inherit name displayName description;
+      };
+      mcpConfigJson = jsonFormat.generate "antigravity-${name}-mcp-config.json" {
+        inherit mcpServers;
+      };
+    in {
+      ".gemini/config/plugins/${name}/plugin.json" = {
+        source = pluginJson;
+        force = true;
+      };
+      ".gemini/config/plugins/${name}/mcp_config.json" = {
+        source = mcpConfigJson;
+        force = true;
+      };
+    };
+
+  mcpPluginFiles =
+    (mkMcpPluginFiles {
+      name = "grafana-mcp";
+      displayName = "Grafana MCP";
+      description = "Grafana MCP server (grafana/mcp-grafana)";
+      mcpServers.grafana = {
+        command = "${mcp.grafanaMcpWrapper}/bin/mcp-grafana-op";
+      };
+    })
+    // (mkMcpPluginFiles {
+      name = "argocd-mcp";
+      displayName = "ArgoCD MCP";
+      description = "Argo CD MCP server (argoproj-labs/mcp-for-argocd)";
+      mcpServers.argocd = {
+        command = "${mcp.argocdMcpWrapper}/bin/argocd-mcp-op";
+        args = [ "stdio" ];
+      };
+    })
+    // lib.optionalAttrs isWSL (mkMcpPluginFiles {
+      name = "unity-mcp";
+      displayName = "Unity MCP";
+      description = "MCP for Unity (CoplayDev/unity-mcp)";
+      mcpServers.unityMCP = {
+        url = mcp.unityMcpUrl;
+      };
+    });
 in {
-  # Antigravity App / CLI 共通のグローバルフック（~/.gemini/config/hooks.json）
-  home.file.".gemini/config/hooks.json" = {
-    source = hooksJson;
-    force = true;
-  };
+  # Antigravity App / CLI 共通のグローバルフック（~/.gemini/config/hooks.json）と
+  # MCP プラグイン（~/.gemini/config/plugins/<name>/）
+  home.file = {
+    ".gemini/config/hooks.json" = {
+      source = hooksJson;
+      force = true;
+    };
+  } // mcpPluginFiles;
 
   # Antigravity CLI (agy) の設定ファイルは ~/.gemini/antigravity-cli/settings.json。
   # CLI が /config や "Persist to settings.json" で書き換える項目を保持するため、

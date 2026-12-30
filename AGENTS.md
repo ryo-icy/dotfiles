@@ -38,8 +38,9 @@
 
 - Antigravity CLI（バイナリ名: `agy`）は Google の Gemini CLI 後継ツール（Gemini CLI は 2026-06-18 廃止）。旧 Gemini CLI 互換の `~/.gemini/settings.json`・`~/.gemini/policies/`・`~/.gemini/hooks/` は使用しない。
 - WSL2 では Windows 側の `agy` が PATH に混入しうるため、存在確認を `command -v agy` だけで済ませない。
-- `home/antigravity.nix` は以下の2系統を管理する:
+- `home/antigravity.nix` は以下の3系統を管理する:
   - `~/.gemini/config/hooks.json`: Antigravity App / CLI 共通のグローバルフック。`PreToolUse` の `antigravity-safety-guard` で破壊的コマンド（`git reset`, `git push --force`, `rm -rf`, `sudo`, `op` 等）や機密ファイル（`.env`, `~/.kube/config`）アクセスをブロックする。
+  - `~/.gemini/config/plugins/<name>/`: Antigravity App / CLI 共通のグローバル MCP プラグイン（`grafana-mcp`, `argocd-mcp`, WSL2 のみ `unity-mcp`）。グローバル `~/.gemini/config/mcp_config.json` を専有しないため手動追加（hister 等）と競合せず、UI からプラグイン単位で個別に ON/OFF できる。
   - `~/.gemini/antigravity-cli/settings.json`: Antigravity CLI（`agy`）専用設定。CLI 自身が `/config` や永続許可で書き換えるため、symlink ではなくマージ方式で `config/antigravity/cli-settings.json`（`enableTerminalSandbox`, `toolPermission: "proceed-in-sandbox"`, `permissions`）を反映する。
 - Antigravity App の権限プリセット（`Auto` / `proceed-in-sandbox` など安全なコマンドの自動実行設定）は UI（Settings > Permissions）側で管理する。`PreToolUse` フックの `"allow"` はパススルーであり自動承認にはならないため、自動実行は App の Settings UI（CLI は `settings.json`）、危険操作のブロックは共通 `hooks.json` に役割分担する。
 
@@ -57,25 +58,25 @@
 ### Grafana MCP
 
 - `mcp-grafana`（grafana/mcp-grafana）バイナリは `home/packages.nix` で Nix 管理する。nixpkgs収録パッケージのため、hister等と異なり `home/pkgs/` に個別derivationは不要。
-- Claude CodeへのMCP登録は`claude mcp add`のような対話的コマンドを使わず、Claude Codeの「プラグイン」機能で宣言的に行う。`home/claude.nix`がローカルマーケットプレイス（`~/.claude/grafana-mcp-marketplace/`、`.claude-plugin/marketplace.json` + `grafana-mcp/.claude-plugin/plugin.json` + `grafana-mcp/.mcp.json`）をNixでビルドし、`config/claude/settings.json`の`extraKnownMarketplaces`/`enabledPlugins`で有効化する。histerのような「エージェント実行時状態ファイルに書き込むためNix管理対象外」という方針とは異なる、Claude Code固有の例外。
-- GrafanaのURL・サービスアカウントトークンは生成される`.mcp.json`（Nixストアに置かれ world-readable）に書かない。`.mcp.json`の`command`を`home/claude.nix`の`mkOpSecretWrapper`で作るラッパーにし、MCPサーバー起動時にラッパーが1Password（アイテム名: `Grafana Viewer Access`）から取得して環境変数に入れ、本体をexecする。以前は`${VAR}`参照＋シェルでのexport方式だったが、Claude Codeデスクトップアプリから WSL 環境を開くと対話シェルを経由しないためexportできず、廃止した。mcp-grafanaはstdioモードでのブラウザSSO/OAuthログインに対応していないため、静的トークン方式しか選べない。
+- Claude CodeとAntigravity（App / CLI共通）へのMCP登録は対話的コマンドやグローバル設定ファイルの直接管理を使わず、それぞれの「プラグイン」機能で宣言的に行う。Claude Code向けは`home/claude.nix`がローカルマーケットプレイス（`~/.claude/grafana-mcp-marketplace/`）をNixでビルドし`config/claude/settings.json`で有効化する。Antigravity向けは`home/antigravity.nix`が`~/.gemini/config/plugins/grafana-mcp/`（`plugin.json` + `mcp_config.json`）を配置し、自動検出させる。
+- GrafanaのURL・サービスアカウントトークンは生成される`.mcp.json` / `mcp_config.json`（Nixストアに置かれ world-readable）に書かない。`command`を`home/lib/mcp.nix`の`mkOpSecretWrapper`で作るラッパーにし、MCPサーバー起動時にラッパーが1Password（アイテム名: `Grafana Viewer Access`）から取得して環境変数に入れ、本体をexecする。以前は`${VAR}`参照＋シェルでのexport方式だったが、デスクトップアプリから WSL 環境を開くと対話シェルを経由しないためexportできず、廃止した。mcp-grafanaはstdioモードでのブラウザSSO/OAuthログインに対応していないため、静的トークン方式しか選べない。
 - WSL2のラッパーはLinux版`op`ではなくWindows側の`op.exe`を使う。Linux版はWindowsの1Passwordアプリと連携できず毎回`op signin`が要るが、`op.exe`ならアプリ連携（Windows Hello）で認証できる。前提としてWindowsに1Password CLIを導入し（`winget install AgileBits.1Password.CLI`）、1Passwordアプリの設定で「1Password CLI と連携」を有効にしておく。MCP起動のたびに認証ダイアログが出うる。Kubuntuでは Nix 管理の`op`をそのまま使う。
 - 対象の環境変数が両方とも既に設定されていれば、ラッパーは1Passwordを参照せずその値を使う（手動での上書き用）。
-- Antigravity CLI・Codex等の他エージェント（ArgoCD MCP含む）への登録は同様のプラグイン機構を持たない場合が多く、hister同様に各エージェントの実行時状態ファイルへ手動登録する（Nix管理対象外）。
+- Codex等の他エージェント（ArgoCD MCP含む）への登録は同様のプラグイン機構を持たない場合が多く、hister同様に各エージェントの実行時状態ファイルへ手動登録する（Nix管理対象外）。
 
 ### ArgoCD MCP
 
 - ArgoCD MCP（argoproj-labs/mcp-for-argocd）はnixpkgs未収録のため、Nixでのビルドはせず、上流推奨の`npx -y argocd-mcp@latest stdio`で起動する（`npx`は`nodejs_24`に含まれる）。バージョンは固定しておらず、起動時にnpmから取得する。
-- 登録方式はGrafana MCPと同じ（`home/claude.nix`の`mkMcpMarketplace`が`~/.claude/argocd-mcp-marketplace/`を生成し、`config/claude/settings.json`で有効化）。
-- ArgoCDのURL・APIトークンもGrafanaと同じラッパー方式で、1Password（アイテム名: `ArgoCD Access`、トークンは`password`フィールド）から起動時に取得する。
+- 登録方式はGrafana MCPと同じ（Claude Code向けは`~/.claude/argocd-mcp-marketplace/`、Antigravity向けは`~/.gemini/config/plugins/argocd-mcp/`）。
+- ArgoCDのURL・APIトークンもGrafanaと同じ`home/lib/mcp.nix`のラッパー方式で、1Password（アイテム名: `ArgoCD Access`、トークンは`password`フィールド）から起動時に取得する。
 
 ### Unity MCP
 
 - MCP for Unity（CoplayDev/unity-mcp）のサーバーはWindows側のUnityエディタが起動するため、WSL側では本体を導入・起動せず、`http://127.0.0.1:8080/mcp`へのHTTP接続だけを登録する。サーバーのバージョンはUnityプロジェクトに入れたパッケージ側で決まる。
-- 登録方式はGrafana MCPと同じ（`mkMcpMarketplace`）。認証情報は不要なため`mkOpSecretWrapper`は使わない。
+- 登録方式はGrafana MCPと同じ（Claude Code向けは`~/.claude/unity-mcp-marketplace/`、Antigravity向けは`~/.gemini/config/plugins/unity-mcp/`）。認証情報は不要なため`mkOpSecretWrapper`は使わない。
 - WSL2から`127.0.0.1`でWindows側に届くのは、`.wslconfig`の`networkingMode=mirrored`が有効な場合だけ。NATモードを前提に`0.0.0.0`での待ち受けやportproxyで回避しない（任意のC#を実行できるMCPがLANに露出しうる）。
-- Unityでサーバー（HTTP Local）を起動していない間は接続エラーになるが、異常ではない。起動後にClaude Codeの`/mcp`から再接続する。
-- `config/claude/settings.json`は全環境で共通のため、Kubuntuでもプラグインは有効になるが、サーバー定義は空にして接続しない。
+- Unityでサーバー（HTTP Local）を起動していない間は接続エラーになるが、異常ではない。起動後にClaude Codeの`/mcp`またはAntigravityのMCP設定から再接続する。
+- `config/claude/settings.json`は全環境で共通のため、Claude CodeではKubuntuでもプラグインは有効になるがサーバー定義を空にして接続しない。AntigravityではKubuntu（`isWSL = false`）に`unity-mcp`プラグイン自体を配置しない。
 
 ### Agent Skills
 
