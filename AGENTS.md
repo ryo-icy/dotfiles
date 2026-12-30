@@ -67,6 +67,14 @@
 - 登録方式はGrafana MCPと同じ（`home/claude.nix`の`mkMcpMarketplace`が`~/.claude/argocd-mcp-marketplace/`を生成し、`config/claude/settings.json`で有効化）。
 - ArgoCDのURL・APIトークンもGrafanaと同じラッパー方式で、1Password（アイテム名: `ArgoCD Access`、トークンは`password`フィールド）から起動時に取得する。
 
+### Unity MCP
+
+- MCP for Unity（CoplayDev/unity-mcp）のサーバーはWindows側のUnityエディタが起動するため、WSL側では本体を導入・起動せず、`http://127.0.0.1:8080/mcp`へのHTTP接続だけを登録する。サーバーのバージョンはUnityプロジェクトに入れたパッケージ側で決まる。
+- 登録方式はGrafana MCPと同じ（`mkMcpMarketplace`）。認証情報は不要なため`mkOpSecretWrapper`は使わない。
+- WSL2から`127.0.0.1`でWindows側に届くのは、`.wslconfig`の`networkingMode=mirrored`が有効な場合だけ。NATモードを前提に`0.0.0.0`での待ち受けやportproxyで回避しない（任意のC#を実行できるMCPがLANに露出しうる）。
+- Unityでサーバー（HTTP Local）を起動していない間は接続エラーになるが、異常ではない。起動後にClaude Codeの`/mcp`から再接続する。
+- `config/claude/settings.json`は全環境で共通のため、Kubuntuでもプラグインは有効になるが、サーバー定義は空にして接続しない。
+
 ### Agent Skills
 
 - 共通スキルの正本は `config/agents/skills/` に置く。

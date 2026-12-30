@@ -113,6 +113,19 @@ let
       args = [ "stdio" ];
     };
   };
+
+  # Windows側のUnityエディタが起動するHTTPサーバーへ接続する（詳細はAGENTS.md）。
+  # settings.jsonは全環境で共通のため、Kubuntuではプラグインだけ残しサーバー定義を空にする。
+  unityMcpMarketplace = mkMcpMarketplace {
+    name = "unity-mcp";
+    description = "MCP for Unity (CoplayDev/unity-mcp)";
+    server = lib.optionalAttrs isWSL {
+      unityMCP = {
+        type = "http";
+        url = "http://127.0.0.1:8080/mcp";
+      };
+    };
+  };
 in {
   home.file = {
     ".claude/settings.json" = {
@@ -133,5 +146,6 @@ in {
     };
     ".claude/grafana-mcp-marketplace".source = grafanaMcpMarketplace;
     ".claude/argocd-mcp-marketplace".source = argocdMcpMarketplace;
+    ".claude/unity-mcp-marketplace".source = unityMcpMarketplace;
   };
 }
