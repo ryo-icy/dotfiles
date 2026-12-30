@@ -63,7 +63,9 @@ runs:
       id: age-check
       shell: bash
       env:
-        GH_TOKEN: ${{ inputs.github-token }}
+        # GitHub App のインストールトークンは他オーナーのパブリックリポジトリ API にアクセスできないため、
+        # 上流コミット日時の取得にはデフォルトの GITHUB_TOKEN を使う。
+        GH_TOKEN: ${{ github.token }}
       run: |
         COMMIT_DATE=$(gh api repos/${{ steps.old-info.outputs.repo }}/commits/${{ steps.new-info.outputs.rev }} --jq '.commit.committer.date')
         COMMIT_TS=$(date -d "$COMMIT_DATE" +%s)
