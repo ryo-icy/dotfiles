@@ -20,18 +20,28 @@ jobs:
     needs: discover
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-      pull-requests: write
+      contents: read
     strategy:
       fail-fast: false
       matrix:
         input-name: ${{ fromJson(needs.discover.outputs.matrix) }}
     steps:
+      # GITHUB_TOKEN による push / PR 作成では on: pull_request の CI が起動しないため、
+      # GitHub App トークンを使って push・PR 作成を行う。
+      - id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
       - uses: actions/checkout@v7
+        with:
+          token: ${{ steps.app-token.outputs.token }}
       - uses: DeterminateSystems/nix-installer-action@v22
       - uses: ./.github/actions/update-flake-input
         with:
           input-name: ${{ matrix.input-name }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ steps.app-token.outputs.token }}
           # llm-agents は上流が高頻度にコミットするため、3日ルールだと常に「too fresh」でPRが作られない
           minimum-release-age-days: ${{ matrix.input-name == 'llm-agents' && '0' || '3' }}
