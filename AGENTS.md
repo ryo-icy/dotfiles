@@ -34,12 +34,14 @@
 - `nix-claude-code` input は削除済み。npm による Gemini CLI インストールも廃止。
 - Claude Code の導入や更新のために `scripts/units/06-claude.sh` を前提にしない。導入は Home Manager 側で扱う。
 
-### Antigravity CLI
+### Antigravity（App / CLI）
 
-- Antigravity CLI（バイナリ名: `agy`）は Google の Gemini CLI 後継ツール（Gemini CLI は 2026-06-18 廃止）。
-- Antigravity CLI は `~/.gemini/` を設定ディレクトリとして継承するため、設定ファイルの管理は `home/antigravity.nix` が `~/.gemini/` 配下を担う。
+- Antigravity CLI（バイナリ名: `agy`）は Google の Gemini CLI 後継ツール（Gemini CLI は 2026-06-18 廃止）。旧 Gemini CLI 互換の `~/.gemini/settings.json`・`~/.gemini/policies/`・`~/.gemini/hooks/` は使用しない。
 - WSL2 では Windows 側の `agy` が PATH に混入しうるため、存在確認を `command -v agy` だけで済ませない。
-- `~/.gemini/settings.json` は Antigravity が認証情報を書き込むため、symlink ではなくマージ方式で扱う。
+- `home/antigravity.nix` は以下の2系統を管理する:
+  - `~/.gemini/config/hooks.json`: Antigravity App / CLI 共通のグローバルフック。`PreToolUse` の `antigravity-safety-guard` で破壊的コマンド（`git reset`, `git push --force`, `rm -rf`, `sudo`, `op` 等）や機密ファイル（`.env`, `~/.kube/config`）アクセスをブロックする。
+  - `~/.gemini/antigravity-cli/settings.json`: Antigravity CLI（`agy`）専用設定。CLI 自身が `/config` や永続許可で書き換えるため、symlink ではなくマージ方式で `config/antigravity/cli-settings.json`（`enableTerminalSandbox`, `toolPermission: "proceed-in-sandbox"`, `permissions`）を反映する。
+- Antigravity App の権限プリセット（`Auto` / `proceed-in-sandbox` など安全なコマンドの自動実行設定）は UI（Settings > Permissions）側で管理する。`PreToolUse` フックの `"allow"` はパススルーであり自動承認にはならないため、自動実行は App の Settings UI（CLI は `settings.json`）、危険操作のブロックは共通 `hooks.json` に役割分担する。
 
 ### Codex
 

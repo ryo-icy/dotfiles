@@ -26,11 +26,10 @@
 
 このリポジトリでは現在、以下を有効化している。
 
-- `agents` (Codex 共用)
+- `agents`（Antigravity App / CLI・Codex 共用）
 - `codex`
 - `claude`
 - `copilot`
-- `antigravity`
 
 ## 既定パスの目安
 
@@ -40,12 +39,11 @@ upstream README ベースの既定パス:
 - `codex`: `${CODEX_HOME:-$HOME/.codex}/skills`
 - `claude`: `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills`
 - `copilot`: `$HOME/.copilot/skills`
-- `antigravity`: `$HOME/.gemini/antigravity/skills`
 
 補足:
 
+- Antigravity（App / CLI とも）は共通規格の `~/.agents/skills` を自動で参照するため、`agents` target で配信する（旧 Gemini CLI 向けの `gemini` target は廃止済み）
 - Codex はバージョンや設定によって `~/.agents/skills` 系と `~/.codex/skills` 系の両方がありうるため、このリポジトリでは `agents` と `codex` を両方有効化している
-- `gemini` target は Gemini CLI 廃止（2026-06-18）のため無効。Antigravity CLI 向けは `antigravity` target を使用する
 
 ## 反映方法
 
