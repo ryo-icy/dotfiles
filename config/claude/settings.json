@@ -21,12 +21,19 @@
         "source": "directory",
         "path": "/home/ryosh/.claude/unity-mcp-marketplace"
       }
+    },
+    "blender-mcp-marketplace": {
+      "source": {
+        "source": "directory",
+        "path": "/home/ryosh/.claude/blender-mcp-marketplace"
+      }
     }
   },
   "enabledPlugins": {
     "grafana-mcp@grafana-mcp-marketplace": true,
     "argocd-mcp@argocd-mcp-marketplace": true,
-    "unity-mcp@unity-mcp-marketplace": true
+    "unity-mcp@unity-mcp-marketplace": true,
+    "blender-mcp@blender-mcp-marketplace": true
   },
   "permissions": {
     "defaultMode": "auto",

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Claude Code 通知スクリプト（WSL2: Windows トースト / Kubuntu: Ghostty の OSC 9 に委譲）
+# Claude Code 通知スクリプト（WSL2: Windows トースト通知）
 
 if [[ $# -ge 1 ]]; then
   MESSAGE="$1"

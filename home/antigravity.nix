@@ -1,7 +1,7 @@
-{ lib, pkgs, isWSL ? true, ... }:
+{ lib, pkgs, ... }:
 let
   jsonFormat = pkgs.formats.json { };
-  mcp = import ./lib/mcp.nix { inherit pkgs lib isWSL; };
+  mcp = import ./lib/mcp.nix { inherit pkgs; };
 
   # Antigravity App / CLI 共通の PreToolUse 安全ガードフック。
   # App 側で権限プリセットを Auto / proceed-in-sandbox にしていても、
@@ -149,12 +149,21 @@ let
         args = [ "stdio" ];
       };
     })
-    // lib.optionalAttrs isWSL (mkMcpPluginFiles {
+    // (mkMcpPluginFiles {
       name = "unity-mcp";
       displayName = "Unity MCP";
       description = "MCP for Unity (CoplayDev/unity-mcp)";
       mcpServers.unityMCP = {
         url = mcp.unityMcpUrl;
+      };
+    })
+    // (mkMcpPluginFiles {
+      name = "blender-mcp";
+      displayName = "Blender MCP";
+      description = "Official Blender Lab MCP server (lab/blender_mcp)";
+      mcpServers.blender = {
+        command = "${mcp.blenderMcpWrapper}/bin/blender-mcp-uv";
+        args = [ "--transport" "stdio" ];
       };
     });
 in {

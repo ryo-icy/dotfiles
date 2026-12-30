@@ -17,7 +17,6 @@ fi
 
 # dotfiles リポジトリのルートを特定する
 DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-HM_CONFIG="${HM_CONFIG:-ryosh}"
 
 # home-manager は自分が所有していないファイルを上書きしないため、事前に削除する
 # （バックアップは 01-backup.sh で済んでいる前提）
@@ -29,7 +28,7 @@ for f in ~/.zshrc ~/.gitconfig ~/.config/starship.toml ~/.ssh/config; do
 done
 
 nix run home-manager/master -- switch \
-  --flake "${DOTFILES_DIR}#${HM_CONFIG}" \
+  --flake "${DOTFILES_DIR}#ryosh" \
   --extra-experimental-features "nix-command flakes"
 
 echo "  home-manager switch complete."
