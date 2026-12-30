@@ -59,6 +59,17 @@ let
       url = mcp.unityMcpUrl;
     };
   };
+
+  # Windows側のBlender Lab MCPアドオン（127.0.0.1:9876）へ接続する（詳細はAGENTS.md）。
+  blenderMcpMarketplace = mkMcpMarketplace {
+    name = "blender-mcp";
+    description = "Official Blender Lab MCP server (lab/blender_mcp)";
+    server.blender = {
+      type = "stdio";
+      command = "${mcp.blenderMcpWrapper}/bin/blender-mcp-uv";
+      args = [ "--transport" "stdio" ];
+    };
+  };
 in {
   home.file = {
     ".claude/settings.json" = {
@@ -80,5 +91,6 @@ in {
     ".claude/grafana-mcp-marketplace".source = grafanaMcpMarketplace;
     ".claude/argocd-mcp-marketplace".source = argocdMcpMarketplace;
     ".claude/unity-mcp-marketplace".source = unityMcpMarketplace;
+    ".claude/blender-mcp-marketplace".source = blenderMcpMarketplace;
   };
 }

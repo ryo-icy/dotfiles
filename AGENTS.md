@@ -40,7 +40,7 @@
 - WSL2 では Windows 側の `agy` が PATH に混入しうるため、存在確認を `command -v agy` だけで済ませない。
 - `home/antigravity.nix` は以下の3系統を管理する:
   - `~/.gemini/config/hooks.json`: Antigravity App / CLI 共通のグローバルフック。`PreToolUse` の `antigravity-safety-guard` で破壊的コマンド（`git reset`, `git push --force`, `rm -rf`, `sudo`, `op` 等）や機密ファイル（`.env`, `~/.kube/config`）アクセスをブロックする。
-  - `~/.gemini/config/plugins/<name>/`: Antigravity App / CLI 共通のグローバル MCP プラグイン（`grafana-mcp`, `argocd-mcp`, `unity-mcp`）。グローバル `~/.gemini/config/mcp_config.json` を専有しないため手動追加（hister 等）と競合せず、UI からプラグイン単位で個別に ON/OFF できる。
+  - `~/.gemini/config/plugins/<name>/`: Antigravity App / CLI 共通のグローバル MCP プラグイン（`grafana-mcp`, `argocd-mcp`, `unity-mcp`, `blender-mcp`）。グローバル `~/.gemini/config/mcp_config.json` を専有しないため手動追加（hister 等）と競合せず、UI からプラグイン単位で個別に ON/OFF できる。
   - `~/.gemini/antigravity-cli/settings.json`: Antigravity CLI（`agy`）専用設定。CLI 自身が `/config` や永続許可で書き換えるため、symlink ではなくマージ方式で `config/antigravity/cli-settings.json`（`enableTerminalSandbox`, `toolPermission: "proceed-in-sandbox"`, `permissions`）を反映する。
 - Antigravity App の権限プリセット（`Auto` / `proceed-in-sandbox` など安全なコマンドの自動実行設定）は UI（Settings > Permissions）側で管理する。`PreToolUse` フックの `"allow"` はパススルーであり自動承認にはならないため、自動実行は App の Settings UI（CLI は `settings.json`）、危険操作のブロックは共通 `hooks.json` に役割分担する。
 
@@ -76,6 +76,13 @@
 - 登録方式はGrafana MCPと同じ（Claude Code向けは`~/.claude/unity-mcp-marketplace/`、Antigravity向けは`~/.gemini/config/plugins/unity-mcp/`）。認証情報は不要なため`mkOpSecretWrapper`は使わない。
 - WSL2から`127.0.0.1`でWindows側に届くのは、`.wslconfig`の`networkingMode=mirrored`が有効な場合だけ。NATモードを前提に`0.0.0.0`での待ち受けやportproxyで回避しない（任意のC#を実行できるMCPがLANに露出しうる）。
 - Unityでサーバー（HTTP Local）を起動していない間は接続エラーになるが、異常ではない。起動後にClaude Codeの`/mcp`またはAntigravityのMCP設定から再接続する。
+
+### Blender MCP
+
+- 公式のBlender Lab MCP（`projects.blender.org/lab/blender_mcp`）は、Windows側のBlenderアドオンが`127.0.0.1:9876`でTCPソケットサーバーを起動し、WSL側でstdio MCPサーバー（`blender-mcp`）を中継プロセスとして動かす2層構成になっている（Unity MCPのように直接HTTP接続する方式ではない）。
+- `blender-mcp` v1.0.3は`mcp[cli]>=1.2.0,<2`を要求するが、nixpkgsの`python3Packages.mcp`は2.x（`FastMCP`廃止）で互換性がないため、`home/lib/mcp.nix`の`blenderMcpWrapper`がNixで固定取得したソースから初回起動時に`uv`（`pkgs.uv` + `pkgs.python312`）で`~/.cache/blender-mcp/venv`へ専用venvを構築し、2回目以降はそのvenvから直接`exec`する。認証情報は不要なため`mkOpSecretWrapper`は使わない。
+- 登録方式は他のMCPと同じ（Claude Code向けは`~/.claude/blender-mcp-marketplace/`、Antigravity向けは`~/.gemini/config/plugins/blender-mcp/`）。Antigravity Marketplaceの公式`blender`プラグインはLinux側の`blender`同梱Pythonでvenvを作ろうとするためWSL2では動作しない。
+- WSL2から`127.0.0.1:9876`でWindows側のBlenderアドオンに届くのは、Unity MCP同様`.wslconfig`の`networkingMode=mirrored`が有効な場合だけ。任意のPythonを実行できるためローカルバインドのまま運用する。Blenderやアドオンのサーバーが未起動の間はツール呼び出し時に接続エラーになるが異常ではない。
 
 ### Agent Skills
 

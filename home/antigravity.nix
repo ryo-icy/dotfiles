@@ -156,6 +156,15 @@ let
       mcpServers.unityMCP = {
         url = mcp.unityMcpUrl;
       };
+    })
+    // (mkMcpPluginFiles {
+      name = "blender-mcp";
+      displayName = "Blender MCP";
+      description = "Official Blender Lab MCP server (lab/blender_mcp)";
+      mcpServers.blender = {
+        command = "${mcp.blenderMcpWrapper}/bin/blender-mcp-uv";
+        args = [ "--transport" "stdio" ];
+      };
     });
 in {
   # Antigravity App / CLI 共通のグローバルフック（~/.gemini/config/hooks.json）と
