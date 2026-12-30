@@ -1,4 +1,4 @@
-{ pkgs, lib, isWSL ? true }:
+{ pkgs }:
 let
   # 1PasswordアイテムからURL（urls[0]）とトークン（passwordフィールド）を取り出し、
   # 環境変数に入れてMCPサーバー本体をexecするラッパー。
@@ -10,12 +10,9 @@ let
   mkOpSecretWrapper = { name, item, urlVar, tokenVar, runtimeInputs ? [ ], exec }:
     pkgs.writeShellApplication {
       inherit name;
-      runtimeInputs = [ pkgs.jq pkgs.coreutils ]
-        ++ lib.optional (!isWSL) pkgs._1password-cli
-        ++ runtimeInputs;
+      runtimeInputs = [ pkgs.jq pkgs.coreutils ] ++ runtimeInputs;
       text = ''
         if [ -z "''${${urlVar}:-}" ] || [ -z "''${${tokenVar}:-}" ]; then
-          ${if isWSL then ''
           op=""
           if command -v op.exe >/dev/null 2>&1; then
             op=$(command -v op.exe)
@@ -30,9 +27,6 @@ let
             echo "${name}: Windows側のop.exeが見つからない（winget install AgileBits.1Password.CLI で導入する）" >&2
             exit 1
           fi
-          '' else ''
-          op=op
-          ''}
           # op.exeの出力はCRLFになりうるため\rを除去する。
           # WSL2 interopはWindowsバイナリ起動時に親のstdinを吸い取るため、
           # MCPクライアントが送信したinitializeリクエストを消費しないよう</dev/nullを付ける。

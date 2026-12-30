@@ -1,4 +1,4 @@
-{ pkgs, lib, isWSL ? true, ... }: {
+{ pkgs, ... }: {
   home.packages = with pkgs; [
     # シェル・ファイル操作
     eza
@@ -56,9 +56,9 @@
     nettools
     dnsutils
     traceroute
-  ]
-  # WSL2: Windows ファイル/URL を既定アプリで開く、1Password SSH ブリッジ用
-  ++ lib.optionals isWSL [ wsl-open socat ]
-  # Kubuntu: X11/Wayland 両対応クリップボード操作
-  ++ lib.optionals (!isWSL) [ wl-clipboard xclip ];
+
+    # WSL2: Windows ファイル/URL を既定アプリで開く、1Password SSH ブリッジ用
+    wsl-open
+    socat
+  ];
 }

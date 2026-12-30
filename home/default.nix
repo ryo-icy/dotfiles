@@ -1,4 +1,4 @@
-{ isWSL ? true, ... }: {
+{ ... }: {
   imports = [
     ./packages.nix
     ./llm-agents.nix
@@ -7,7 +7,7 @@
     ./hunk.nix
     ./starship.nix
     ./ssh.nix
-    (if isWSL then ./wsl.nix else ./kubuntu.nix)
+    ./wsl.nix
     ./claude.nix
     ./antigravity.nix
     ./agent-skills.nix
