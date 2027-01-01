@@ -67,7 +67,7 @@ bash scripts/bootstrap-server.sh
 
 2. `claude` を起動してログインする
 3. `agy login --no-browser` で Antigravity CLI にログインする
-4. `agy-plugins-sync` を実行して宣言済みの公式プラグイン（Gmail / Google Sheets / Google Calendar 等）を導入する
+4. `agy-plugins-sync` を実行して宣言済みの公式プラグイン（Gmail / Google Sheets / Google Calendar / Google Drive 等）を導入する
 5. `agy` の `/plugin` または初回ツール利用時の認可フローで公式プラグインの OAuth 接続を行う
 
 既存:
