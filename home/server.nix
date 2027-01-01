@@ -12,8 +12,12 @@
     jq
   ];
 
-  dotfiles.antigravity.officialPlugins = [
-    "gmail@antigravity-plugins-official"
-    "gsheets@antigravity-plugins-official"
-  ];
+  dotfiles.antigravity = {
+    enableTurbo = true;
+    officialPlugins = [
+      "gmail@antigravity-plugins-official"
+      "gsheets@antigravity-plugins-official"
+      "gcalendar@antigravity-plugins-official"
+    ];
+  };
 }

@@ -52,7 +52,7 @@ bash scripts/bootstrap-server.sh
 > 注:
 > - `-b` オプションを付けずに `home-manager switch --flake ".#server"` を直接実行すると、`force = true` のファイル（`~/.claude/settings.json`・`~/.gemini/config/hooks.json`）は退避されずに上書きされ、`~/.config/git/config` や `~/.claude/statusline-command.sh` は衝突で停止します。直接実行する場合は事前に `bash scripts/units/01-backup.sh server` を実行し、`-b "backup-$(date +%Y%m%d-%H%M%S)"` を付けてください。
 > - `-b` オプションは他ツール由来のシンボリックリンクを退避しません。`01-backup.sh` が警告を出して衝突エラーで停止する場合は、手動で該当リンクを外してから再実行してください。
-> - `~/.gemini/antigravity-cli/settings.json` はマージ方式のため、dotfiles 側と重複するキーや `permissions` 配列（CLI が追加した永続許可を含む）は dotfiles 側の内容で置き換わります（内容が変わる場合のみ、上書き直前に `settings.json.backup-<日時>` として自動退避されます）。
+> - `~/.gemini/antigravity-cli/settings.json` はマージ方式のため、dotfiles 側と重複するキーや `permissions` 配列（CLI が追加した永続許可を含む）は dotfiles 側の内容で置き換わります（内容が変わる場合のみ、上書き直前に `settings.json.backup-<日時>` として自動退避されます）。`server` プロファイルでは `agy` が Turbo 相当設定（`toolPermission: "always-proceed"`・サンドボックス無効・ワークスペース外アクセス許可・アーティファクト自動続行）で反映されますが、`permissions.deny` ルールと安全ガードフック（`~/.gemini/config/hooks.json`）は維持されます。
 > - 既存の `~/.gitconfig` を残した場合、同じ設定項目では `~/.gitconfig` が `~/.config/git/config`（dotfiles 側）より優先されるため、dotfiles 側の Git 設定を優先したい場合は内容を確認のうえ `~/.gitconfig` を退避または削除してください。
 
 初回適用後は、以下の手動ステップを行ってください。
@@ -67,7 +67,7 @@ bash scripts/bootstrap-server.sh
 
 2. `claude` を起動してログインする
 3. `agy login --no-browser` で Antigravity CLI にログインする
-4. `agy-plugins-sync` を実行して宣言済みの公式プラグイン（Gmail / Google Sheets 等）を導入する
+4. `agy-plugins-sync` を実行して宣言済みの公式プラグイン（Gmail / Google Sheets / Google Calendar 等）を導入する
 5. `agy` の `/plugin` または初回ツール利用時の認可フローで公式プラグインの OAuth 接続を行う
 
 既存:

@@ -4,6 +4,21 @@ let
   jsonFormat = pkgs.formats.json { };
   mcp = import ./lib/mcp.nix { inherit pkgs; };
 
+  baseCliSettings = builtins.fromJSON (builtins.readFile ../config/antigravity/cli-settings.json);
+
+  turboCliSettings = {
+    enableTerminalSandbox = false;
+    toolPermission = "always-proceed";
+    allowNonWorkspaceAccess = true;
+    artifactReviewPolicy = "always-proceed";
+  };
+
+  mergedCliSettings =
+    baseCliSettings
+    // lib.optionalAttrs cfg.enableTurbo turboCliSettings;
+
+  cliSettingsJson = jsonFormat.generate "antigravity-cli-settings.json" mergedCliSettings;
+
   # Antigravity App / CLI 共通の PreToolUse 安全ガードフック。
   # App 側で権限プリセットを Auto / proceed-in-sandbox にしていても、
   # 破壊的コマンドや機密ファイルアクセスを確実にブロックする。
@@ -268,6 +283,8 @@ in {
   options.dotfiles.antigravity = {
     enableWslMcp =
       lib.mkEnableOption "WSL2 / 1Password 依存の Antigravity MCP プラグイン（grafana / argocd / unity / blender）";
+    enableTurbo =
+      lib.mkEnableOption "Antigravity CLI（agy）の Turbo 相当設定（toolPermission: always-proceed、サンドボックス無効、ワークスペース外アクセス許可、アーティファクト自動続行）";
     officialPlugins = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ ];
@@ -294,7 +311,7 @@ in {
     home.activation.antigravityCliSettings = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
       SETTINGS_DIR="$HOME/.gemini/antigravity-cli"
       SETTINGS_FILE="$SETTINGS_DIR/settings.json"
-      BASE_SETTINGS="${../config/antigravity/cli-settings.json}"
+      BASE_SETTINGS="${cliSettingsJson}"
 
       if [[ -v DRY_RUN ]]; then
         if [ -f "$SETTINGS_FILE" ]; then
