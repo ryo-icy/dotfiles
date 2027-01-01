@@ -53,6 +53,17 @@
         ];
       };
 
+      homeConfigurations."server" = home-manager.lib.homeManagerConfiguration {
+        inherit pkgs;
+        extraSpecialArgs = {
+          inherit inputs;
+          llm-agents = inputs.llm-agents.packages.${system};
+        };
+        modules = [
+          ./home/server.nix
+        ];
+      };
+
       devShells.${system} = {
         rust = pkgs.mkShell {
           name = "rust-dev-shell";
@@ -150,7 +161,18 @@
           program = toString (pkgs.writeShellScript "home-manager-switch" ''
             set -e
             echo "Building and switching to Home Manager configuration (WSL2)..."
-            nix run nixpkgs#home-manager -- switch --flake .#ryosh
+            nix run nixpkgs#home-manager -- switch -b "backup-$(${pkgs.coreutils}/bin/date +%Y%m%d-%H%M%S)" --flake .#ryosh
+            echo "Done!"
+          '');
+        };
+        switch-server = {
+          type = "app";
+          program = toString (pkgs.writeShellScript "home-manager-switch-server" ''
+            set -e
+            echo "Backing up existing files before switching (server)..."
+            PATH="${pkgs.coreutils}/bin:$PATH" ${pkgs.bash}/bin/bash ${./scripts/units/01-backup.sh} server
+            echo "Building and switching to Home Manager configuration (server)..."
+            nix run nixpkgs#home-manager -- switch -b "backup-$(${pkgs.coreutils}/bin/date +%Y%m%d-%H%M%S)" --flake .#server
             echo "Done!"
           '');
         };

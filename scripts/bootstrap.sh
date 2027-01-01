@@ -41,7 +41,11 @@ for i in "${!units[@]}"; do
   unit="${units[$i]}"
   step=$((i + 1))
   echo "[${step}/${total}] ${unit%.sh} ..."
-  bash "$UNITS_DIR/$unit"
+  if [[ "$unit" == "05-home-manager.sh" ]]; then
+    DOTFILES_BACKUP_DONE=1 bash "$UNITS_DIR/$unit"
+  else
+    bash "$UNITS_DIR/$unit"
+  fi
   echo ""
 done
 

@@ -48,8 +48,20 @@ if grep -qF "$CACHIX_URL" "$NIX_CUSTOM_CONF" 2>/dev/null; then
   echo "  cachix already configured"
 else
   echo "  Configuring cachix in ${NIX_CUSTOM_CONF}..."
-  printf 'extra-substituters = %s\nextra-trusted-public-keys = ryo-icy-dotfiles.cachix.org-1:b0DWdQSrNhcUcy0WcXH3JuAK4KqA3wGayM9T4YRdpBk=\n' "$CACHIX_URL" \
-    | sudo tee -a "$NIX_CUSTOM_CONF" >/dev/null
+  printf 'extra-substituters = %s\nextra-trusted-public-keys = ryo-icy-dotfiles.cachix.org-1:b0DWdQSrNhcUcy0WcXH3JuAK4KqA3wGayM9T4YRdpBk=\n' "$CACHIX_URL" |
+    sudo tee -a "$NIX_CUSTOM_CONF" >/dev/null
+  DAEMON_RESTARTED=true
+  echo "  Configured"
+fi
+
+# numtide cache (llm-agents) を substituter としてグローバルに登録する
+NUMTIDE_URL="https://cache.numtide.com"
+if grep -qF "$NUMTIDE_URL" "$NIX_CUSTOM_CONF" 2>/dev/null; then
+  echo "  numtide cache already configured"
+else
+  echo "  Configuring numtide cache in ${NIX_CUSTOM_CONF}..."
+  printf 'extra-substituters = %s\nextra-trusted-public-keys = niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=\n' "$NUMTIDE_URL" |
+    sudo tee -a "$NIX_CUSTOM_CONF" >/dev/null
   DAEMON_RESTARTED=true
   echo "  Configured"
 fi

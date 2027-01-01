@@ -1,5 +1,6 @@
-{ lib, pkgs, ... }:
+{ config, lib, pkgs, llm-agents, ... }:
 let
+  cfg = config.dotfiles.antigravity;
   jsonFormat = pkgs.formats.json { };
   mcp = import ./lib/mcp.nix { inherit pkgs; };
 
@@ -166,37 +167,183 @@ let
         args = [ "--transport" "stdio" ];
       };
     });
+  # 宣言された公式プラグインを `agy plugin` CLI で冪等に同期（additive reconcile）する。
+  # WSL2 では Windows 側の `agy` が PATH に混入しうるため、Nix 管理バイナリをフルパスで呼ぶ。
+  # activation からの実行が停止しないよう、各 agy 呼び出しに timeout と </dev/null を付ける。
+  agyPluginsSync = pkgs.writeShellApplication {
+    name = "agy-plugins-sync";
+    runtimeInputs = [ pkgs.coreutils pkgs.git pkgs.jq ];
+    text = ''
+      AGY="${llm-agents.antigravity-cli}/bin/agy"
+      best_effort=0
+
+      while [ "$#" -gt 0 ]; do
+        case "$1" in
+          --best-effort)
+            best_effort=1
+            shift
+            ;;
+          *)
+            echo "Usage: agy-plugins-sync [--best-effort]" >&2
+            exit 2
+            ;;
+        esac
+      done
+
+      plugins=(${lib.escapeShellArgs cfg.officialPlugins})
+      if [ "''${#plugins[@]}" -eq 0 ]; then
+        exit 0
+      fi
+
+      if ! timeout 30 "$AGY" login --status </dev/null >/dev/null 2>&1; then
+        echo "[agy-plugins-sync] WARNING: agy に未ログインのため公式プラグイン同期をスキップします（または状態確認がタイムアウトしました）。'agy login --no-browser'（または 'agy login'）後に 'agy-plugins-sync' を実行してください。" >&2
+        if [ "$best_effort" -eq 1 ]; then
+          exit 0
+        fi
+        exit 1
+      fi
+
+      if ! installed_json=$(timeout 30 "$AGY" plugin list --json </dev/null 2>/dev/null); then
+        echo "[agy-plugins-sync] WARNING: 'agy plugin list --json' の実行に失敗しました。" >&2
+        if [ "$best_effort" -eq 1 ]; then
+          exit 0
+        fi
+        exit 1
+      fi
+
+      failed=0
+      for target in "''${plugins[@]}"; do
+        if [[ "$target" == *@* ]]; then
+          name="''${target%%@*}"
+          marketplace="''${target#*@}"
+        else
+          name="$target"
+          marketplace=""
+        fi
+
+        state=$(jq -r --arg name "$name" --arg mp "$marketplace" '
+          [
+            .[] | select(
+              .name == $name and
+              ($mp == "" or (.source // "") == $mp or (.source // "") == "")
+            )
+          ]
+          | if length == 0 then "missing"
+            elif (any(.[]; .enabled == true)) then "enabled"
+            else "disabled"
+            end
+        ' <<<"$installed_json")
+
+        case "$state" in
+          missing)
+            echo "[agy-plugins-sync] Installing ''${target} ..."
+            if ! timeout 120 "$AGY" plugin install "$target" </dev/null; then
+              echo "[agy-plugins-sync] WARNING: ''${target} のインストールに失敗しました。" >&2
+              failed=1
+            fi
+            ;;
+          disabled)
+            echo "[agy-plugins-sync] Enabling ''${target} ..."
+            if ! timeout 60 "$AGY" plugin enable "$target" </dev/null; then
+              echo "[agy-plugins-sync] WARNING: ''${target} の有効化に失敗しました。" >&2
+              failed=1
+            fi
+            ;;
+          enabled)
+            echo "[agy-plugins-sync] Already enabled: ''${target}"
+            ;;
+        esac
+      done
+
+      if [ "$failed" -ne 0 ]; then
+        echo "[agy-plugins-sync] WARNING: 一部の公式プラグイン同期に失敗しました。ネットワークやログイン状態を確認して再実行してください。" >&2
+        if [ "$best_effort" -eq 1 ]; then
+          exit 0
+        fi
+        exit 1
+      fi
+    '';
+  };
 in {
-  # Antigravity App / CLI 共通のグローバルフック（~/.gemini/config/hooks.json）と
-  # MCP プラグイン（~/.gemini/config/plugins/<name>/）
-  home.file = {
-    ".gemini/config/hooks.json" = {
-      source = hooksJson;
-      force = true;
+  options.dotfiles.antigravity = {
+    enableWslMcp =
+      lib.mkEnableOption "WSL2 / 1Password 依存の Antigravity MCP プラグイン（grafana / argocd / unity / blender）";
+    officialPlugins = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      description = "agy plugin CLI で宣言的に同期する公式プラグインのリスト（例: gmail@antigravity-plugins-official）";
     };
-  } // mcpPluginFiles;
+  };
 
-  # Antigravity CLI (agy) の設定ファイルは ~/.gemini/antigravity-cli/settings.json。
-  # CLI が /config や "Persist to settings.json" で書き換える項目を保持するため、
-  # symlink ではなくマージ方式（dotfiles 側優先）で反映する。
-  home.activation.antigravityCliSettings = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    SETTINGS_DIR="$HOME/.gemini/antigravity-cli"
-    SETTINGS_FILE="$SETTINGS_DIR/settings.json"
-    BASE_SETTINGS="${../config/antigravity/cli-settings.json}"
+  config = {
+    home.packages = lib.optional (cfg.officialPlugins != [ ]) agyPluginsSync;
 
-    mkdir -p "$SETTINGS_DIR"
+    # Antigravity App / CLI 共通のグローバルフック（~/.gemini/config/hooks.json）と
+    # MCP プラグイン（~/.gemini/config/plugins/<name>/）
+    home.file = {
+      ".gemini/config/hooks.json" = {
+        source = hooksJson;
+        force = true;
+      };
+    } // lib.optionalAttrs cfg.enableWslMcp mcpPluginFiles;
 
-    if [ -f "$SETTINGS_FILE" ]; then
-      # 既存ファイルに dotfiles 設定をマージ（dotfiles 側を優先）
-      # tmp 経由でアトミックに書き込み、中断時のファイル破損を防ぐ
-      _tmp=$(mktemp "$SETTINGS_DIR/.settings.json.XXXXXX")
-      ${pkgs.jq}/bin/jq -s '.[0] * .[1]' "$SETTINGS_FILE" "$BASE_SETTINGS" > "$_tmp" \
-        && mv "$_tmp" "$SETTINGS_FILE" \
-        || rm -f "$_tmp"
-    else
-      # 初回: dotfiles 設定をそのままコピー
-      cp "$BASE_SETTINGS" "$SETTINGS_FILE"
-      chmod 644 "$SETTINGS_FILE"
-    fi
-  '';
+    # Antigravity CLI (agy) の設定ファイルは ~/.gemini/antigravity-cli/settings.json。
+    # CLI が /config 等で書き換える非重複キーを保持するため、symlink ではなくマージ方式で反映する。
+    # jq の `*` マージのため、dotfiles 側と重複するキーや permissions 配列（allow/deny）は
+    # dotfiles 側の内容で置き換わる（変更があるときだけ上書き直前に .backup-<日時> を残す）。
+    home.activation.antigravityCliSettings = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+      SETTINGS_DIR="$HOME/.gemini/antigravity-cli"
+      SETTINGS_FILE="$SETTINGS_DIR/settings.json"
+      BASE_SETTINGS="${../config/antigravity/cli-settings.json}"
+
+      if [[ -v DRY_RUN ]]; then
+        if [ -f "$SETTINGS_FILE" ]; then
+          echo "Would merge $BASE_SETTINGS into $SETTINGS_FILE"
+        else
+          echo "Would copy $BASE_SETTINGS to $SETTINGS_FILE"
+        fi
+      elif [ -f "$SETTINGS_FILE" ]; then
+        if ! ${pkgs.jq}/bin/jq -e 'type == "object"' "$SETTINGS_FILE" >/dev/null 2>&1; then
+          echo "WARNING: $SETTINGS_FILE が有効な JSON オブジェクトではないため、既存ファイルを変更せずスキップしました。内容を確認してください。" >&2
+        else
+          # 既存ファイルに dotfiles 設定をマージ（dotfiles 側を優先）
+          # tmp 経由でアトミックに書き込み、中断時のファイル破損を防ぐ
+          _tmp=$(mktemp "$SETTINGS_DIR/.settings.json.XXXXXX")
+          if ! ${pkgs.jq}/bin/jq -s '.[0] * .[1]' "$SETTINGS_FILE" "$BASE_SETTINGS" > "$_tmp"; then
+            rm -f "$_tmp"
+            echo "WARNING: $SETTINGS_FILE のマージに失敗したため、既存ファイルを変更せずスキップしました。" >&2
+          elif ${pkgs.jq}/bin/jq -se '.[0] == .[1]' "$SETTINGS_FILE" "$_tmp" >/dev/null 2>&1; then
+            rm -f "$_tmp"
+          else
+            _backup="''${SETTINGS_FILE}.backup-$(${pkgs.coreutils}/bin/date +%Y%m%d-%H%M%S)"
+            if cp -p "$SETTINGS_FILE" "$_backup"; then
+              ${pkgs.coreutils}/bin/chmod --reference="$SETTINGS_FILE" "$_tmp" 2>/dev/null || chmod 600 "$_tmp"
+              if mv "$_tmp" "$SETTINGS_FILE"; then
+                echo "Backed up $SETTINGS_FILE to $_backup before merging."
+              else
+                rm -f "$_tmp"
+                echo "WARNING: $SETTINGS_FILE の更新に失敗しました（退避先: $_backup）。" >&2
+              fi
+            else
+              rm -f "$_tmp"
+              echo "WARNING: $SETTINGS_FILE のバックアップ作成に失敗したため、既存ファイルを変更せずスキップしました。" >&2
+            fi
+          fi
+        fi
+      else
+        # 初回: dotfiles 設定をそのままコピー
+        mkdir -p "$SETTINGS_DIR"
+        cp "$BASE_SETTINGS" "$SETTINGS_FILE"
+        chmod 600 "$SETTINGS_FILE"
+      fi
+    '';
+
+    # 公式プラグインの同期は未ログイン・オフライン時でも switch を落とさないよう --best-effort で実行する。
+    home.activation.antigravityOfficialPlugins =
+      lib.mkIf (cfg.officialPlugins != [ ]) (lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+        if [[ ! -v DRY_RUN ]]; then
+          ${agyPluginsSync}/bin/agy-plugins-sync --best-effort || true
+        fi
+      '');
+  };
 }

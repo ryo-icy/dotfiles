@@ -49,8 +49,10 @@ jobs:
         with:
           name: ryo-icy-dotfiles
           authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
-      - name: Build home-manager configuration
+      - name: Build home-manager configuration (ryosh)
         run: nix build .#homeConfigurations.ryosh.activationPackage --no-link --accept-flake-config
+      - name: Build home-manager configuration (server)
+        run: nix build .#homeConfigurations.server.activationPackage --no-link --accept-flake-config
 
   # 軽量チェック（shellcheck）
   lint:

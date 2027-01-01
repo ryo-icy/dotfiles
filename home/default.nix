@@ -1,5 +1,6 @@
 { ... }: {
   imports = [
+    ./common.nix
     ./packages.nix
     ./llm-agents.nix
     ./shell.nix
@@ -17,18 +18,13 @@
     ./tmux.nix
   ];
 
-  home.username = "ryosh";
-  home.homeDirectory = "/home/ryosh";
-  # Set once at initial activation. Never change after first `home-manager switch`.
-  home.stateVersion = "24.11";
-
-  home.sessionPath = [
-    "$HOME/.local/bin"
-  ];
-
-  home.sessionVariables = {
-    TZ = "Asia/Tokyo";
+  dotfiles = {
+    git.enableWslTools = true;
+    llmAgents.enableExtra = true;
+    claude = {
+      enableWslMcp = true;
+      enableWslHooks = true;
+    };
+    antigravity.enableWslMcp = true;
   };
-
-  programs.home-manager.enable = true;
 }
