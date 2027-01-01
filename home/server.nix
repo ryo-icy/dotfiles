@@ -18,6 +18,7 @@
       "gmail@antigravity-plugins-official"
       "gsheets@antigravity-plugins-official"
       "gcalendar@antigravity-plugins-official"
+      "gdrive@antigravity-plugins-official"
     ];
   };
 }
