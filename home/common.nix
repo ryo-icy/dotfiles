@@ -1,0 +1,16 @@
+{ ... }: {
+  home.username = "ryosh";
+  home.homeDirectory = "/home/ryosh";
+  # Set once at initial activation. Never change after first `home-manager switch`.
+  home.stateVersion = "24.11";
+
+  home.sessionPath = [
+    "$HOME/.local/bin"
+  ];
+
+  home.sessionVariables = {
+    TZ = "Asia/Tokyo";
+  };
+
+  programs.home-manager.enable = true;
+}

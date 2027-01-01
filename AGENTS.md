@@ -9,7 +9,7 @@
 
 ## このリポジトリで優先すること
 
-このリポジトリは、WSL2/Ubuntu 環境を Nix と home-manager で宣言的に管理するための正本である。初回構築は `scripts/bootstrap.sh`、日常更新は `nix run .#switch` を前提とする。
+このリポジトリは、WSL2/Ubuntu 環境および個人開発用の軽量 Linux サーバ環境を Nix と home-manager で宣言的に管理するための正本である。WSL2 の初回構築は `scripts/bootstrap.sh` と `nix run .#switch`、Linux サーバの初回構築は `scripts/bootstrap-server.sh` と `nix run .#switch-server` を前提とする。
 
 ルートのドキュメントは高レベルの方針だけを書く。あるディレクトリ固有の運用や判断基準は、そのディレクトリの `README.md` または `AGENTS.md` に置き、上位ドキュメントへ詳細を積み増さない。
 
@@ -26,7 +26,13 @@
 ### Home Manager
 
 - `home.stateVersion` は初回 `home-manager switch` 時点の互換性基準であり、以後変更しない。
-- 新しい Home Manager モジュールを追加したら、`home/default.nix` の import と関連ドキュメントを同期する。
+- 新しい Home Manager モジュールを追加したら、`home/default.nix`（および必要なら `home/server.nix`）の import と関連ドキュメントを同期する。
+- プロファイルは WSL2 フル構成（`homeConfigurations."ryosh"` / `home/default.nix`）と軽量 Linux サーバ向け構成（`homeConfigurations."server"` / `home/server.nix`）に分離し、共通の基礎設定は `home/common.nix` に置く。
+- 共通モジュール（`git.nix`, `llm-agents.nix`, `claude.nix`, `antigravity.nix`）は `dotfiles.*` オプションのデフォルトを最小構成（サーバ向け）とし、WSL2 / 1Password / デスクトップ依存の機能は `home/default.nix` で明示的に有効化する。`server` プロファイルには `wsl.nix`・`ssh.nix`・1Password 依存 MCP・シェル切替・デスクトップ向けツール群を含めない。
+- `config/claude/settings.json` は全環境共通の正本（`model`, `worktreeConfig`, `permissions`, `statusLine`）だけを持ち、WSL2 向けの MCP マーケットプレイス定義とフック（`rtk-rewrite.sh` / `notify.sh`）は `home/claude.nix` 側でオプション有効時のみ合成する。
+- `scripts/units/01-backup.sh` と `scripts/units/05-home-manager.sh` は第1引数でプロファイル名（既定 `ryosh`）を受け取り、退避・事前削除の対象をプロファイルごとに限定する。`01-backup.sh server` は適用後にシンボリックリンクへ置き換わる対象（`~/.config/git/config`・`~/.claude/settings.json`・`~/.claude/statusline-command.sh`・`~/.gemini/config/hooks.json`）、`01-backup.sh ryosh` は加えて `~/.zshrc`・`~/.gitconfig`・`~/.config/starship.toml`・`~/.config/nvim/init.lua`・`~/.ssh/config` を `$HOME` からの相対パスを保持して退避する。`/nix/store/*-home-manager-files/*` 以外のシンボリックリンクも警告のうえ `cp -P` で退避する。`05-home-manager.sh` は単独実行時の退避漏れを防ぐため、事前チェック通過後に `DOTFILES_BACKUP_DONE=1` でなければ `01-backup.sh` を自動実行する（`bootstrap.sh` / `bootstrap-server.sh` からは `DOTFILES_BACKUP_DONE=1` を渡して二重退避を避ける）。`05-home-manager.sh server` は既存ファイルを事前削除しない（`programs.git` の書き込み先は `~/.config/git/config` であり `~/.gitconfig` の削除は不要。残した `~/.gitconfig` は同一項目で dotfiles 側より優先される）。`05-home-manager.sh`（両プロファイル）・`nix run .#switch`・`nix run .#switch-server` はいずれも `-b "backup-<日時>"` を付けて既存の実ファイルを別名退避して続行し（home-manager 固定版の slow path では `force = true` の実ファイルも `-b` で退避される。`-b` なしだと `force = true` の実ファイルは退避なしで上書きされる）、`switch-server` は他ツール由来リンクの退避も含め実行前に `01-backup.sh server` も呼ぶ。
+- `scripts/bootstrap-server.sh` と `scripts/units/05-home-manager.sh` は `flake.nix` / `home/common.nix` の固定値（`x86_64-linux`・ユーザー `ryosh`・`HOME=/home/ryosh`）を事前チェックし、一致しなければ Nix 導入やファイル操作の前に終了する。
+- `server` プロファイルはシェル設定（bash / zsh）を管理しないため、`hm-session-vars.sh`（`TZ`・`~/.local/bin`）の読み込みは既存シェル設定に触れず、`README.md` の手動手順に委ねる。
 
 ### LLM エージェント（Claude Code / Antigravity CLI / Codex / Copilot CLI）
 
@@ -38,10 +44,11 @@
 
 - Antigravity CLI（バイナリ名: `agy`）は Google の Gemini CLI 後継ツール（Gemini CLI は 2026-06-18 廃止）。旧 Gemini CLI 互換の `~/.gemini/settings.json`・`~/.gemini/policies/`・`~/.gemini/hooks/` は使用しない。
 - WSL2 では Windows 側の `agy` が PATH に混入しうるため、存在確認を `command -v agy` だけで済ませない。
-- `home/antigravity.nix` は以下の3系統を管理する:
+- `home/antigravity.nix` は以下の系統を管理する:
   - `~/.gemini/config/hooks.json`: Antigravity App / CLI 共通のグローバルフック。`PreToolUse` の `antigravity-safety-guard` で破壊的コマンド（`git reset`, `git push --force`, `rm -rf`, `sudo`, `op` 等）や機密ファイル（`.env`, `~/.kube/config`）アクセスをブロックする。
-  - `~/.gemini/config/plugins/<name>/`: Antigravity App / CLI 共通のグローバル MCP プラグイン（`grafana-mcp`, `argocd-mcp`, `unity-mcp`, `blender-mcp`）。グローバル `~/.gemini/config/mcp_config.json` を専有しないため手動追加の MCP サーバーと競合せず、UI からプラグイン単位で個別に ON/OFF できる。
-  - `~/.gemini/antigravity-cli/settings.json`: Antigravity CLI（`agy`）専用設定。CLI 自身が `/config` や永続許可で書き換えるため、symlink ではなくマージ方式で `config/antigravity/cli-settings.json`（`enableTerminalSandbox`, `toolPermission: "proceed-in-sandbox"`, `permissions`）を反映する。
+  - `~/.gemini/config/plugins/<name>/`: Antigravity App / CLI 共通のグローバル MCP プラグイン（`grafana-mcp`, `argocd-mcp`, `unity-mcp`, `blender-mcp`）。`dotfiles.antigravity.enableWslMcp = true` のプロファイルでのみ配置する。グローバル `~/.gemini/config/mcp_config.json` を専有しないため手動追加の MCP サーバーと競合せず、UI からプラグイン単位で個別に ON/OFF できる。
+  - `~/.gemini/antigravity-cli/settings.json`: Antigravity CLI（`agy`）専用設定。CLI が `/config` 等で書き換える非重複キーを保持するため、symlink ではなくマージ方式で `config/antigravity/cli-settings.json`（`enableTerminalSandbox`, `toolPermission: "proceed-in-sandbox"`, `permissions`）を反映する。`jq` の `*` マージのため、重複キーおよび `permissions` 配列（CLI が追加した永続許可を含む）は dotfiles 側の内容で置き換わる。`DRY_RUN`（`-n`）では書き込まず、既存ファイルが有効な JSON オブジェクトでない場合は警告を出してスキップする。マージ結果に差分があるときだけ上書き直前に `settings.json.backup-<日時>` へ権限保持コピーで退避する。
+  - `agy` 公式プラグインの宣言的同期: `dotfiles.antigravity.officialPlugins`（例: `gmail@antigravity-plugins-official`）が非空のプロファイルで `agy-plugins-sync` を導入する。公式プラグインの中身を Nix ストアに固定せず、`agy plugin list --json` と照合して未導入のみ `install`、無効のみ `enable` する additive reconcile 方式とする（宣言外の既存プラグインは削除しない）。Windows 側 `agy` の混入を避けるため Nix 管理バイナリをフルパスで呼び出し、activation での停滞を防ぐため各呼び出しに `timeout` と `</dev/null` を付ける（`runtimeInputs` に `pkgs.git`・`pkgs.coreutils`・`pkgs.jq` を含む）。Marketplace インストールには有効な `agy` ログインセッションが必要なため、`home.activation` からは `--best-effort` で呼び出し、未ログイン・オフライン時は警告を出して `switch` 全体を落とさない。ログイン後に手動で `agy-plugins-sync` を再実行できる。
 - Antigravity App の権限プリセット（`Auto` / `proceed-in-sandbox` など安全なコマンドの自動実行設定）は UI（Settings > Permissions）側で管理する。`PreToolUse` フックの `"allow"` はパススルーであり自動承認にはならないため、自動実行は App の Settings UI（CLI は `settings.json`）、危険操作のブロックは共通 `hooks.json` に役割分担する。
 
 ### Codex
@@ -113,13 +120,13 @@
 設定反映:
 
 ```bash
+# WSL2 フル構成
 home-manager switch --flake ".#ryosh"
-```
+# または: nix run .#switch
 
-または:
-
-```bash
-nix run .#switch
+# Linux サーバ軽量構成
+home-manager switch --flake ".#server"
+# または: nix run .#switch-server
 ```
 
 依存更新を伴う場合:
@@ -141,11 +148,11 @@ bash scripts/export-kubeconfig.sh
 
 Grafana/ArgoCD MCPのトークンはラッパーが`op item get <アイテム> --format json --reveal`で取得し、`password`ラベルのフィールドを使う（ラベルは`credential`ではない）。`--fields`で値を取る場合、`--reveal`を付けないとCONCEALEDフィールドが`[use '... --reveal' to reveal]`という文字列で返り、Grafana側で401 Invalid API keyになる。MCPが接続できないときは、`~/.claude/grafana-mcp-marketplace/grafana-mcp/.mcp.json`の`command`をターミナルから直接実行するとラッパーのエラーを確認できる。
 
-新規端末への Nix trusted-users / cachix 初期設定（bootstrap を実行しない既存環境向け）:
+新規端末への Nix trusted-users / substituter 初期設定（bootstrap を実行しない既存環境向け）:
 
 ```bash
-printf 'trusted-users = root ryosh\nextra-substituters = https://ryo-icy-dotfiles.cachix.org\nextra-trusted-public-keys = ryo-icy-dotfiles.cachix.org-1:b0DWdQSrNhcUcy0WcXH3JuAK4KqA3wGayM9T4YRdpBk=\n' \
+printf 'trusted-users = root ryosh\nextra-substituters = https://ryo-icy-dotfiles.cachix.org\nextra-trusted-public-keys = ryo-icy-dotfiles.cachix.org-1:b0DWdQSrNhcUcy0WcXH3JuAK4KqA3wGayM9T4YRdpBk=\nextra-substituters = https://cache.numtide.com\nextra-trusted-public-keys = niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=\n' \
   | sudo tee -a /etc/nix/nix.custom.conf && sudo systemctl restart nix-daemon
 ```
 
-`/etc/nix/nix.conf` は Determinate Systems が管理・上書きするため変更しない。設定は `nix.custom.conf` に書き込む（再起動後も保持される）。新規端末では `scripts/units/03-nix.sh`（bootstrap 経由）が自動で行う。
+`/etc/nix/nix.conf` は Determinate Systems が管理・上書きするため変更しない。設定は `nix.custom.conf` に書き込む（再起動後も保持される）。新規端末では `scripts/units/03-nix.sh`（`bootstrap.sh` / `bootstrap-server.sh` 経由）が自動で行う。
