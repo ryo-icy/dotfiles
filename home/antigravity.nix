@@ -108,7 +108,7 @@ let
 
   # Antigravity App / CLI 共通のグローバルプラグイン（~/.gemini/config/plugins/<name>/）として
   # MCP サーバーを宣言的に登録する。
-  # ~/.gemini/config/mcp_config.json を専有しないため UI からの手動追加（hister 等）と競合せず、
+  # ~/.gemini/config/mcp_config.json を専有しないため UI からの手動追加と競合せず、
   # プラグイン単位で UI から個別に ON/OFF できる。
   # 親ディレクトリ自体を symlink にすると Language Server の走査で見落とされうるため、
   # plugin.json と mcp_config.json を個別配置して親を実ディレクトリにする。
