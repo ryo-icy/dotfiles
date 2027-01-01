@@ -1,6 +1,6 @@
 { lib, pkgs, ... }: {
-  # WSL2 には xdg-open が存在せず、github.com/pkg/browser 等が URL を開こうとして失敗する
-  # (hister search の TUI など)。既存の wsl-open (Windows 側の既定アプリで開く) に委譲する。
+  # WSL2 には xdg-open が存在せず、github.com/pkg/browser 等が URL を開こうとして失敗するため、
+  # 既存の wsl-open (Windows 側の既定アプリで開く) に委譲する。
   home.packages = [
     (pkgs.writeShellScriptBin "xdg-open" ''exec wsl-open "$@"'')
   ];

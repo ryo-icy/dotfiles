@@ -40,7 +40,7 @@
 - WSL2 では Windows 側の `agy` が PATH に混入しうるため、存在確認を `command -v agy` だけで済ませない。
 - `home/antigravity.nix` は以下の3系統を管理する:
   - `~/.gemini/config/hooks.json`: Antigravity App / CLI 共通のグローバルフック。`PreToolUse` の `antigravity-safety-guard` で破壊的コマンド（`git reset`, `git push --force`, `rm -rf`, `sudo`, `op` 等）や機密ファイル（`.env`, `~/.kube/config`）アクセスをブロックする。
-  - `~/.gemini/config/plugins/<name>/`: Antigravity App / CLI 共通のグローバル MCP プラグイン（`grafana-mcp`, `argocd-mcp`, `unity-mcp`, `blender-mcp`）。グローバル `~/.gemini/config/mcp_config.json` を専有しないため手動追加（hister 等）と競合せず、UI からプラグイン単位で個別に ON/OFF できる。
+  - `~/.gemini/config/plugins/<name>/`: Antigravity App / CLI 共通のグローバル MCP プラグイン（`grafana-mcp`, `argocd-mcp`, `unity-mcp`, `blender-mcp`）。グローバル `~/.gemini/config/mcp_config.json` を専有しないため手動追加の MCP サーバーと競合せず、UI からプラグイン単位で個別に ON/OFF できる。
   - `~/.gemini/antigravity-cli/settings.json`: Antigravity CLI（`agy`）専用設定。CLI 自身が `/config` や永続許可で書き換えるため、symlink ではなくマージ方式で `config/antigravity/cli-settings.json`（`enableTerminalSandbox`, `toolPermission: "proceed-in-sandbox"`, `permissions`）を反映する。
 - Antigravity App の権限プリセット（`Auto` / `proceed-in-sandbox` など安全なコマンドの自動実行設定）は UI（Settings > Permissions）側で管理する。`PreToolUse` フックの `"allow"` はパススルーであり自動承認にはならないため、自動実行は App の Settings UI（CLI は `settings.json`）、危険操作のブロックは共通 `hooks.json` に役割分担する。
 
@@ -49,20 +49,14 @@
 - Codex CLI 自体は Nix 管理パッケージとして扱う。
 - `~/.codex/config.toml` をこのリポジトリで管理する場合、Codex が `projects` や `notice` を追記する前提で、symlink ではなくマージ方式を使う。
 
-### Hister（個人検索エンジン）
-
-- histerサーバーはarcana（Komodoで管理するDockerホスト）上のコンテナとして稼働する。以前はhome-managerのsystemd `--user`サービス（`home/hister.nix`）として常駐させていたが、この構成は撤去済み。サーバーURLは`http://10.0.1.240:4433`固定。
-- 各エージェントへのMCP登録（例: Claude Codeなら`claude mcp add --transport http --scope user hister http://10.0.1.240:4433/mcp`）はそのエージェント自身の実行時状態ファイル（Claude Codeなら`~/.claude.json`、Antigravity CLIなら`~/.gemini/`配下等）に書き込まれるため、Nix管理の対象外。旧URL（`127.0.0.1:4433/mcp`）で登録済みの端末では再登録が必要。
-- `rules.json`（skip/priority/aliases）はarcana側のhisterコンテナが持つ運用データであり、ローカルの`~/.config/hister/rules.json`はもう参照されない。エイリアス等の設定変更はarcana側で行う。
-
 ### Grafana MCP
 
-- `mcp-grafana`（grafana/mcp-grafana）バイナリは `home/packages.nix` で Nix 管理する。nixpkgs収録パッケージのため、hister等と異なり `home/pkgs/` に個別derivationは不要。
+- `mcp-grafana`（grafana/mcp-grafana）バイナリは `home/packages.nix` で Nix 管理する。nixpkgs収録パッケージのため、`home/pkgs/` に個別derivationは不要。
 - Claude CodeとAntigravity（App / CLI共通）へのMCP登録は対話的コマンドやグローバル設定ファイルの直接管理を使わず、それぞれの「プラグイン」機能で宣言的に行う。Claude Code向けは`home/claude.nix`がローカルマーケットプレイス（`~/.claude/grafana-mcp-marketplace/`）をNixでビルドし`config/claude/settings.json`で有効化する。Antigravity向けは`home/antigravity.nix`が`~/.gemini/config/plugins/grafana-mcp/`（`plugin.json` + `mcp_config.json`）を配置し、自動検出させる。
 - GrafanaのURL・サービスアカウントトークンは生成される`.mcp.json` / `mcp_config.json`（Nixストアに置かれ world-readable）に書かない。`command`を`home/lib/mcp.nix`の`mkOpSecretWrapper`で作るラッパーにし、MCPサーバー起動時にラッパーが1Password（アイテム名: `Grafana Viewer Access`）から取得して環境変数に入れ、本体をexecする。以前は`${VAR}`参照＋シェルでのexport方式だったが、デスクトップアプリから WSL 環境を開くと対話シェルを経由しないためexportできず、廃止した。mcp-grafanaはstdioモードでのブラウザSSO/OAuthログインに対応していないため、静的トークン方式しか選べない。
 - ラッパーはLinux版`op`ではなくWindows側の`op.exe`を使う。Linux版はWindowsの1Passwordアプリと連携できず毎回`op signin`が要るが、`op.exe`ならアプリ連携（Windows Hello）で認証できる。前提としてWindowsに1Password CLIを導入し（`winget install AgileBits.1Password.CLI`）、1Passwordアプリの設定で「1Password CLI と連携」を有効にしておく。MCP起動のたびに認証ダイアログが出うる。なおWSL2 interopはWindowsバイナリ起動時に親の`stdin`パイプを消費するため、`op`呼び出しに`</dev/null`を付けないとMCPクライアントが送信済みの`initialize`リクエストが消失してタイムアウトする。
 - 対象の環境変数が両方とも既に設定されていれば、ラッパーは1Passwordを参照せずその値を使う（手動での上書き用）。
-- Codex等の他エージェント（ArgoCD MCP含む）への登録は同様のプラグイン機構を持たない場合が多く、hister同様に各エージェントの実行時状態ファイルへ手動登録する（Nix管理対象外）。
+- Codex等の他エージェント（ArgoCD MCP含む）への登録は同様のプラグイン機構を持たない場合が多く、各エージェントの実行時状態ファイルへ手動登録する（Nix管理対象外）。
 
 ### ArgoCD MCP
 
